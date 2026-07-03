@@ -1,0 +1,645 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Roomingo — Your Room</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;1,300&family=DM+Sans:wght@300;400;500&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+*, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+:root {
+  --bg: #05050e; --bg2: #09091a; --surface: #0f0f24; --surface2: #141432;
+  --primary: #7c5cfc; --primary-dim: rgba(124,92,252,0.18); --primary-glow: rgba(124,92,252,0.35);
+  --gold: #c8a97e; --gold-light: #e2c9a0;
+  --text: #ede9ff; --muted: #7878a0;
+  --border: rgba(124,92,252,0.12); --border-gold: rgba(200,169,126,0.18);
+  --green: #4ade80; --red: #f87171;
+  --font-d: 'Cormorant Garamond', serif;
+  --font-b: 'DM Sans', sans-serif;
+  --font-m: 'JetBrains Mono', monospace;
+}
+html, body { height: 100%; }
+body { background: var(--bg); color: var(--text); font-family: var(--font-b); overflow: hidden; cursor: none; }
+
+/* CURSOR */
+#cursor { position: fixed; width: 10px; height: 10px; background: var(--primary); border-radius: 50%; pointer-events: none; z-index: 9999; transform: translate(-50%,-50%); mix-blend-mode: screen; transition: width .2s, height .2s; }
+#cursor-ring { position: fixed; width: 32px; height: 32px; border: 1px solid rgba(124,92,252,0.4); border-radius: 50%; pointer-events: none; z-index: 9998; transform: translate(-50%,-50%); }
+
+/* LOAD OVERLAY */
+#room-loader {
+  position: fixed; inset: 0; z-index: 8000;
+  background: var(--bg);
+  display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 24px;
+  transition: opacity 0.6s ease;
+}
+.loader-ring {
+  width: 56px; height: 56px;
+  border: 2px solid var(--border);
+  border-top-color: var(--primary);
+  border-radius: 50%;
+  animation: spin 0.9s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+.loader-text { font-family: var(--font-d); font-size: 20px; font-weight: 300; color: var(--muted); letter-spacing: 0.08em; }
+
+/* HEADER */
+.room-header {
+  position: fixed; top: 0; left: 0; right: 0; z-index: 1000;
+  height: 60px;
+  background: rgba(5,5,14,0.92); backdrop-filter: blur(24px);
+  border-bottom: 1px solid var(--border);
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 0 24px; gap: 16px;
+}
+.header-brand {
+  font-family: var(--font-d); font-size: 18px; font-weight: 300;
+  letter-spacing: 0.1em; color: var(--text);
+  text-decoration: none; display: flex; align-items: center; gap: 8px; flex-shrink: 0;
+}
+.header-dot { width: 7px; height: 7px; background: var(--primary); border-radius: 50%; box-shadow: 0 0 10px var(--primary-glow); animation: pdot 2s ease-in-out infinite; }
+@keyframes pdot { 0%,100% { transform:scale(1); } 50% { transform:scale(1.5); } }
+.header-room {
+  display: flex; align-items: center; gap: 12px;
+  background: var(--surface); border: 1px solid var(--border);
+  padding: 6px 16px; border-radius: 100px; flex-shrink: 0;
+}
+.header-room-label { font-size: 11px; color: var(--muted); letter-spacing: 0.08em; text-transform: uppercase; }
+.header-room-code { font-family: var(--font-m); font-size: 14px; color: var(--text); letter-spacing: 0.15em; }
+.header-status {
+  display: flex; align-items: center; gap: 8px; flex-shrink: 0;
+}
+.status-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--muted); transition: background .4s; }
+.status-dot.online { background: var(--green); box-shadow: 0 0 8px var(--green); }
+.status-dot.waiting { background: var(--gold); box-shadow: 0 0 8px var(--gold); animation: pdot 2s ease-in-out infinite; }
+.status-text { font-size: 13px; color: var(--muted); }
+.header-right { display: flex; align-items: center; gap: 10px; margin-left: auto; }
+.hdr-btn {
+  background: transparent; border: 1px solid var(--border);
+  color: var(--muted); padding: 5px 14px; border-radius: 100px;
+  font-family: var(--font-b); font-size: 12px; font-weight: 500;
+  cursor: pointer; transition: all .25s; white-space: nowrap;
+}
+.hdr-btn:hover { color: var(--text); border-color: rgba(124,92,252,0.3); }
+.hdr-btn.gold { border-color: var(--border-gold); color: var(--gold); }
+.hdr-btn.gold:hover { background: rgba(200,169,126,0.08); }
+
+/* MAIN LAYOUT */
+.room-body {
+  display: flex; height: 100vh;
+  padding-top: 60px;
+}
+
+/* THEATER */
+.theater {
+  flex: 1; min-width: 0;
+  display: flex; flex-direction: column;
+  align-items: center; justify-content: center;
+  background: var(--bg); padding: 32px;
+  position: relative;
+}
+
+/* UPLOAD ZONE */
+#upload-zone {
+  width: 100%; max-width: 640px;
+  border: 2px dashed rgba(124,92,252,0.25);
+  border-radius: 24px; padding: 64px 40px;
+  display: flex; flex-direction: column; align-items: center;
+  text-align: center; gap: 16px;
+  transition: all 0.3s;
+  background: rgba(124,92,252,0.03);
+}
+#upload-zone.drag { border-color: var(--primary); background: var(--primary-dim); }
+.upload-icon { font-size: 48px; margin-bottom: 8px; }
+.upload-title { font-family: var(--font-d); font-size: 28px; font-weight: 300; }
+.upload-sub { font-size: 14px; color: var(--muted); line-height: 1.6; }
+.upload-btn {
+  background: linear-gradient(135deg, var(--primary), #5a3de8);
+  color: white; border: none; padding: 12px 28px;
+  border-radius: 100px; font-family: var(--font-b); font-size: 14px; font-weight: 500;
+  cursor: pointer; margin-top: 8px; transition: all .3s;
+  box-shadow: 0 6px 24px rgba(124,92,252,0.35);
+}
+.upload-btn:hover { transform: translateY(-2px); box-shadow: 0 12px 36px rgba(124,92,252,0.5); }
+
+/* PROGRESS */
+.progress-wrap {
+  width: 100%; max-width: 360px; margin-top: 8px;
+}
+.progress-track {
+  width: 100%; height: 4px; background: rgba(255,255,255,0.06);
+  border-radius: 4px; overflow: hidden; margin-bottom: 10px;
+}
+.progress-fill {
+  height: 100%; width: 0;
+  background: linear-gradient(90deg, var(--primary), var(--gold));
+  border-radius: 4px; transition: width 0.2s;
+}
+.progress-label { font-family: var(--font-m); font-size: 12px; color: var(--muted); text-align: center; }
+
+/* HOST WAIT */
+#host-wait {
+  display: none; flex-direction: column; align-items: center;
+  gap: 20px; text-align: center;
+}
+.wait-title { font-family: var(--font-d); font-size: 28px; font-weight: 300; }
+.wait-sub { font-size: 14px; color: var(--muted); }
+.wait-code-box {
+  background: var(--surface); border: 1px solid var(--border);
+  border-radius: 16px; padding: 24px 36px; display: flex; flex-direction: column; align-items: center; gap: 8px;
+}
+.wait-code { font-family: var(--font-m); font-size: 36px; letter-spacing: 0.25em; color: var(--text); }
+.wait-code-label { font-size: 12px; color: var(--muted); letter-spacing: 0.06em; }
+.copy-btn {
+  background: none; border: 1px solid var(--border-gold); color: var(--gold);
+  padding: 8px 20px; border-radius: 100px; font-family: var(--font-b);
+  font-size: 13px; cursor: pointer; transition: all .25s;
+}
+.copy-btn:hover { background: rgba(200,169,126,0.1); }
+.wait-ring { width: 40px; height: 40px; border: 2px solid var(--border); border-top-color: var(--primary); border-radius: 50%; animation: spin .9s linear infinite; }
+
+/* VIDEO PLAYER */
+#video-player {
+  display: none; width: 100%; max-width: 900px; max-height: calc(100vh - 140px);
+  border-radius: 16px; overflow: hidden;
+  box-shadow: 0 0 80px rgba(0,0,0,0.6), 0 0 40px rgba(124,92,252,0.1);
+  background: #000;
+}
+#video-player:focus { outline: none; }
+
+/* GUEST WAIT */
+#guest-wait {
+  display: none; flex-direction: column; align-items: center;
+  gap: 20px; text-align: center;
+}
+
+/* CHAT */
+.chat-panel {
+  width: 340px; flex-shrink: 0;
+  border-left: 1px solid var(--border);
+  display: flex; flex-direction: column;
+  background: var(--bg2);
+}
+.chat-head {
+  padding: 18px 20px;
+  border-bottom: 1px solid var(--border);
+  font-family: var(--font-d); font-size: 18px; font-weight: 300;
+  letter-spacing: 0.06em; display: flex; align-items: center; justify-content: space-between;
+}
+.chat-head-meta { font-size: 12px; color: var(--muted); font-family: var(--font-b); }
+.chat-log {
+  flex: 1; overflow-y: auto; padding: 16px;
+  display: flex; flex-direction: column; gap: 4px;
+  scroll-behavior: smooth;
+}
+.chat-log::-webkit-scrollbar { width: 3px; }
+.chat-log::-webkit-scrollbar-thumb { background: rgba(124,92,252,0.3); border-radius: 2px; }
+.chat-msg {
+  padding: 10px 12px; border-radius: 12px;
+  max-width: 90%; animation: msgIn 0.3s cubic-bezier(.25,1,.5,1);
+}
+@keyframes msgIn { from { opacity:0; transform:translateY(8px) scale(0.96); } }
+.chat-msg.mine { align-self: flex-end; background: var(--primary-dim); border: 1px solid rgba(124,92,252,0.2); }
+.chat-msg.theirs { align-self: flex-start; background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.06); }
+.chat-msg.system { align-self: center; background: none; border: none; color: var(--muted); font-size: 12px; letter-spacing: 0.04em; text-align: center; }
+.msg-name { font-size: 11px; color: var(--muted); margin-bottom: 3px; letter-spacing: 0.04em; }
+.msg-text { font-size: 14px; line-height: 1.5; word-break: break-word; }
+.typing-bar {
+  padding: 8px 16px; min-height: 28px;
+  font-size: 12px; color: var(--muted); font-style: italic;
+  transition: opacity .25s;
+}
+.chat-form {
+  padding: 14px 16px;
+  border-top: 1px solid var(--border);
+  display: flex; gap: 8px; align-items: flex-end;
+}
+.chat-input {
+  flex: 1; background: rgba(255,255,255,0.04);
+  border: 1px solid var(--border); color: var(--text);
+  padding: 10px 14px; border-radius: 12px;
+  font-family: var(--font-b); font-size: 14px; outline: none;
+  resize: none; max-height: 90px; transition: border-color .25s;
+  line-height: 1.4;
+}
+.chat-input:focus { border-color: rgba(124,92,252,0.4); }
+.chat-input::placeholder { color: var(--muted); }
+.chat-send {
+  background: var(--primary); border: none; color: white;
+  width: 38px; height: 38px; border-radius: 10px; flex-shrink: 0;
+  cursor: pointer; transition: all .25s; display: flex; align-items: center; justify-content: center;
+}
+.chat-send:hover { background: #9070ff; transform: scale(1.05); }
+.chat-send svg { width: 16px; height: 16px; fill: white; }
+
+/* TOAST */
+.toast {
+  position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%) translateY(20px);
+  background: var(--surface2); border: 1px solid var(--border);
+  padding: 12px 24px; border-radius: 100px; font-size: 14px;
+  backdrop-filter: blur(16px); z-index: 5000;
+  transition: all .35s cubic-bezier(.25,1,.5,1);
+  opacity: 0; pointer-events: none;
+}
+.toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+.toast.success { border-color: rgba(74,222,128,0.3); color: var(--green); }
+.toast.error { border-color: rgba(248,113,113,0.3); color: var(--red); }
+
+/* MOBILE */
+@media (max-width: 700px) {
+  .chat-panel { width: 100%; border-left: none; border-top: 1px solid var(--border); }
+  .room-body { flex-direction: column; overflow-y: auto; }
+  .theater { min-height: 50vh; padding: 16px; }
+  body { overflow: auto; }
+  .header-room { display: none; }
+}
+</style>
+</head>
+<body>
+
+<div id="cursor"></div>
+<div id="cursor-ring"></div>
+
+<!-- LOADER -->
+<div id="room-loader">
+  <div class="loader-ring"></div>
+  <div class="loader-text">Preparing your room…</div>
+</div>
+
+<!-- TOAST -->
+<div class="toast" id="toast"></div>
+
+<!-- HEADER -->
+<header class="room-header">
+  <a class="header-brand" href="/"><span class="header-dot"></span>roomingo</a>
+  <div class="header-room">
+    <span class="header-room-label">Room</span>
+    <span class="header-room-code" id="room-code-display">——</span>
+  </div>
+  <div class="header-status">
+    <div class="status-dot waiting" id="status-dot"></div>
+    <span class="status-text" id="status-text">Connecting…</span>
+  </div>
+  <div class="header-right">
+    <button class="hdr-btn gold" id="btn-copy-invite">Copy invite</button>
+    <button class="hdr-btn" id="btn-leave">Leave</button>
+  </div>
+</header>
+
+<!-- BODY -->
+<div class="room-body">
+  <section class="theater">
+
+    <!-- UPLOAD ZONE (host only, before video) -->
+    <div id="upload-zone">
+      <div class="upload-icon">🎬</div>
+      <h3 class="upload-title">Drop the film here</h3>
+      <p class="upload-sub">MP4, WebM, MOV, MKV · up to 1GB<br>Your guest will see it automatically once it's ready.</p>
+      <label class="upload-btn">
+        Choose file
+        <input type="file" id="file-input" accept="video/*" hidden>
+      </label>
+      <div class="progress-wrap" id="progress-wrap" style="display:none">
+        <div class="progress-track"><div class="progress-fill" id="progress-fill"></div></div>
+        <div class="progress-label" id="progress-label">Uploading…</div>
+      </div>
+    </div>
+
+    <!-- HOST WAITING (after upload, waiting for guest) -->
+    <div id="host-wait">
+      <div class="wait-ring" id="wait-spinner" style="display:none"></div>
+      <div class="wait-title">Waiting for your guest…</div>
+      <p class="wait-sub">Share this code or copy the invite link.</p>
+      <div class="wait-code-box">
+        <div class="wait-code" id="wait-code-display"></div>
+        <div class="wait-code-label">Room code · share with your guest</div>
+      </div>
+      <button class="copy-btn" id="copy-code-btn">Copy invite link</button>
+    </div>
+
+    <!-- GUEST WAITING (before video is ready) -->
+    <div id="guest-wait">
+      <div class="loader-ring"></div>
+      <div class="wait-title">Taking your seat…</div>
+      <p class="wait-sub">Waiting for the host to upload the film.</p>
+    </div>
+
+    <!-- VIDEO -->
+    <video id="video-player" controls playsinline preload="metadata"></video>
+
+  </section>
+
+  <!-- CHAT -->
+  <aside class="chat-panel">
+    <div class="chat-head">
+      Chat
+      <span class="chat-head-meta" id="chat-member-count">1 in room</span>
+    </div>
+    <div class="chat-log" id="chat-log"></div>
+    <div class="typing-bar" id="typing-bar"></div>
+    <div class="chat-form">
+      <textarea class="chat-input" id="chat-input" placeholder="Say something…" rows="1" maxlength="500"></textarea>
+      <button class="chat-send" id="chat-send">
+        <svg viewBox="0 0 24 24"><path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z"/></svg>
+      </button>
+    </div>
+  </aside>
+</div>
+
+<script src="/socket.io/socket.io.js"></script>
+<script>
+// ─── CURSOR ───
+const cursor = document.getElementById('cursor');
+const ring = document.getElementById('cursor-ring');
+let mx = -100, my = -100, rx = -100, ry = -100;
+document.addEventListener('mousemove', e => { mx = e.clientX; my = e.clientY; });
+(function animCursor() {
+  cursor.style.left = mx + 'px'; cursor.style.top = my + 'px';
+  rx += (mx - rx) * 0.12; ry += (my - ry) * 0.12;
+  ring.style.left = rx + 'px'; ring.style.top = ry + 'px';
+  requestAnimationFrame(animCursor);
+})();
+
+// ─── PARAMS ───
+const params = new URLSearchParams(location.search);
+const CODE = params.get('code') || '';
+const IS_HOST = params.get('host') === 'true';
+const MY_NAME = decodeURIComponent(params.get('name') || (IS_HOST ? 'Host' : 'Guest'));
+
+if (!CODE) { location.href = '/'; }
+
+// ─── TOAST ───
+const toastEl = document.getElementById('toast');
+let toastTimer;
+function toast(msg, type = '') {
+  toastEl.textContent = msg;
+  toastEl.className = 'toast show ' + type;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => toastEl.className = 'toast', 3000);
+}
+
+// ─── DOM refs ───
+const uploadZone = document.getElementById('upload-zone');
+const hostWait = document.getElementById('host-wait');
+const guestWait = document.getElementById('guest-wait');
+const videoPlayer = document.getElementById('video-player');
+const fileInput = document.getElementById('file-input');
+const progressWrap = document.getElementById('progress-wrap');
+const progressFill = document.getElementById('progress-fill');
+const progressLabel = document.getElementById('progress-label');
+const statusDot = document.getElementById('status-dot');
+const statusText = document.getElementById('status-text');
+const chatLog = document.getElementById('chat-log');
+const chatInput = document.getElementById('chat-input');
+const chatMemberCount = document.getElementById('chat-member-count');
+const typingBar = document.getElementById('typing-bar');
+const loader = document.getElementById('room-loader');
+
+// ─── INIT HEADER ───
+document.getElementById('room-code-display').textContent = CODE;
+document.getElementById('wait-code-display').textContent = CODE;
+
+// ─── SOCKET ───
+const socket = io();
+let isHost = IS_HOST;
+let videoReady = false;
+let syncEnabled = true;
+let typingTimeout;
+let peerCount = 1;
+
+socket.on('connect', () => {
+  socket.emit('join-room', { code: CODE, name: MY_NAME }, (res) => {
+    loader.style.opacity = '0';
+    setTimeout(() => loader.style.display = 'none', 600);
+
+    if (res.error) { toast(res.error, 'error'); setTimeout(() => location.href = '/', 2000); return; }
+
+    isHost = res.isHost;
+    peerCount = res.peerCount;
+    updatePeerUI(res.peerCount);
+
+    if (res.video) {
+      loadVideo(res.video, res.state);
+    } else {
+      if (isHost) {
+        showUploadZone();
+      } else {
+        showGuestWait();
+      }
+    }
+  });
+});
+
+socket.on('disconnect', () => {
+  statusDot.className = 'status-dot';
+  statusText.textContent = 'Disconnected';
+});
+
+socket.on('peer-joined', ({ peerCount: pc, name }) => {
+  peerCount = pc;
+  updatePeerUI(pc);
+  // If host was waiting, film is uploaded — start playing
+  if (isHost && videoReady && hostWait.style.display !== 'none') {
+    showVideo();
+  }
+  toast(`${name} joined the room 🍿`);
+});
+
+socket.on('peer-left', ({ peerCount: pc, name }) => {
+  peerCount = pc;
+  updatePeerUI(pc);
+  toast(`${name} left the room`, 'error');
+});
+
+socket.on('video-ready', ({ url }) => {
+  loadVideo(url, null);
+});
+
+socket.on('sync-event', ({ playing, time }) => {
+  if (!videoPlayer.src) return;
+  syncEnabled = false;
+  const drift = Math.abs(videoPlayer.currentTime - time);
+  if (drift > 0.5) videoPlayer.currentTime = time;
+  if (playing && videoPlayer.paused) videoPlayer.play().catch(() => {});
+  else if (!playing && !videoPlayer.paused) videoPlayer.pause();
+  setTimeout(() => syncEnabled = true, 300);
+});
+
+socket.on('chat-message', ({ name, text }) => {
+  appendMsg(text, name === MY_NAME ? 'mine' : 'theirs', name);
+});
+socket.on('chat-system', (msg) => appendMsg(msg, 'system'));
+socket.on('typing', ({ name, isTyping }) => {
+  typingBar.textContent = isTyping ? `${name} is typing…` : '';
+});
+
+// ─── UI STATES ───
+function showUploadZone() {
+  uploadZone.style.display = 'flex';
+  hostWait.style.display = 'none';
+  guestWait.style.display = 'none';
+  videoPlayer.style.display = 'none';
+}
+function showHostWait() {
+  uploadZone.style.display = 'none';
+  hostWait.style.display = 'flex';
+  guestWait.style.display = 'none';
+  videoPlayer.style.display = 'none';
+  if (peerCount < 2) document.getElementById('wait-spinner').style.display = 'block';
+}
+function showGuestWait() {
+  uploadZone.style.display = 'none';
+  hostWait.style.display = 'none';
+  guestWait.style.display = 'flex';
+  videoPlayer.style.display = 'none';
+}
+function showVideo() {
+  uploadZone.style.display = 'none';
+  hostWait.style.display = 'none';
+  guestWait.style.display = 'none';
+  videoPlayer.style.display = 'block';
+}
+
+function updatePeerUI(count) {
+  chatMemberCount.textContent = count + ' in room';
+  if (count >= 2) {
+    statusDot.className = 'status-dot online';
+    statusText.textContent = '2 / 2 — Synced';
+  } else {
+    statusDot.className = 'status-dot waiting';
+    statusText.textContent = 'Waiting for guest…';
+  }
+}
+
+function loadVideo(url, state) {
+  videoReady = true;
+  videoPlayer.src = url;
+  if (state) {
+    videoPlayer.currentTime = state.time || 0;
+    if (state.playing) videoPlayer.play().catch(() => {});
+  }
+  if (peerCount >= 2 || !isHost) {
+    showVideo();
+  } else {
+    showHostWait(); // Host uploaded but guest hasn't joined yet
+  }
+}
+
+// ─── FILE UPLOAD ───
+uploadZone.addEventListener('dragover', e => { e.preventDefault(); uploadZone.classList.add('drag'); });
+uploadZone.addEventListener('dragleave', () => uploadZone.classList.remove('drag'));
+uploadZone.addEventListener('drop', e => {
+  e.preventDefault(); uploadZone.classList.remove('drag');
+  const file = e.dataTransfer.files[0];
+  if (file) uploadFile(file);
+});
+fileInput.addEventListener('change', () => {
+  if (fileInput.files[0]) uploadFile(fileInput.files[0]);
+});
+
+function uploadFile(file) {
+  if (file.size > 1024 * 1024 * 1024) { toast('File exceeds 1GB.', 'error'); return; }
+  const allowed = ['video/mp4','video/webm','video/ogg','video/quicktime','video/x-matroska','video/x-msvideo'];
+  const ext = file.name.toLowerCase();
+  if (!ext.match(/\.(mp4|webm|ogg|mov|mkv|avi)$/)) { toast('Unsupported format.', 'error'); return; }
+
+  progressWrap.style.display = 'block';
+  document.querySelector('.upload-btn').style.display = 'none';
+
+  const xhr = new XMLHttpRequest();
+  const formData = new FormData();
+  formData.append('video', file);
+
+  xhr.upload.onprogress = (e) => {
+    if (e.lengthComputable) {
+      const pct = Math.round(e.loaded / e.total * 100);
+      progressFill.style.width = pct + '%';
+      progressLabel.textContent = `Uploading… ${pct}%`;
+    }
+  };
+  xhr.onload = () => {
+    if (xhr.status === 200) {
+      const { url } = JSON.parse(xhr.responseText);
+      progressLabel.textContent = 'Upload complete ✓';
+      toast('Film uploaded! Waiting for guest…', 'success');
+      setTimeout(() => loadVideo(url, null), 600);
+    } else {
+      toast('Upload failed: ' + (JSON.parse(xhr.responseText).error || 'Unknown error'), 'error');
+      progressWrap.style.display = 'none';
+      document.querySelector('.upload-btn').style.display = '';
+    }
+  };
+  xhr.onerror = () => { toast('Upload failed.', 'error'); };
+  xhr.open('POST', `/api/room/${CODE}/upload`);
+  xhr.send(formData);
+}
+
+// ─── VIDEO SYNC ───
+videoPlayer.addEventListener('play', () => {
+  if (!syncEnabled) return;
+  socket.emit('sync-event', { playing: true, time: videoPlayer.currentTime });
+});
+videoPlayer.addEventListener('pause', () => {
+  if (!syncEnabled) return;
+  socket.emit('sync-event', { playing: false, time: videoPlayer.currentTime });
+});
+videoPlayer.addEventListener('seeked', () => {
+  if (!syncEnabled) return;
+  socket.emit('sync-event', { playing: !videoPlayer.paused, time: videoPlayer.currentTime });
+});
+
+// ─── CHAT ───
+function appendMsg(text, type, name) {
+  const div = document.createElement('div');
+  div.className = 'chat-msg ' + type;
+  if (type !== 'system' && name) {
+    const nm = document.createElement('div');
+    nm.className = 'msg-name';
+    nm.textContent = name;
+    div.appendChild(nm);
+  }
+  const txt = document.createElement('div');
+  txt.className = 'msg-text';
+  txt.textContent = text;
+  div.appendChild(txt);
+  chatLog.appendChild(div);
+  chatLog.scrollTop = chatLog.scrollHeight;
+}
+
+document.getElementById('chat-send').addEventListener('click', sendChat);
+chatInput.addEventListener('keydown', e => {
+  if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendChat(); }
+});
+chatInput.addEventListener('input', () => {
+  socket.emit('typing', true);
+  clearTimeout(typingTimeout);
+  typingTimeout = setTimeout(() => socket.emit('typing', false), 1400);
+  chatInput.style.height = 'auto';
+  chatInput.style.height = Math.min(chatInput.scrollHeight, 90) + 'px';
+});
+function sendChat() {
+  const text = chatInput.value.trim();
+  if (!text) return;
+  socket.emit('chat-message', { text });
+  chatInput.value = '';
+  chatInput.style.height = 'auto';
+  socket.emit('typing', false);
+  clearTimeout(typingTimeout);
+}
+
+// ─── COPY INVITE ───
+function copyInvite() {
+  const url = `${location.origin}/room.html?code=${CODE}`;
+  navigator.clipboard.writeText(url).then(() => toast('Invite link copied! 🔗', 'success'));
+}
+document.getElementById('btn-copy-invite').addEventListener('click', copyInvite);
+document.getElementById('copy-code-btn').addEventListener('click', copyInvite);
+
+// ─── LEAVE ───
+document.getElementById('btn-leave').addEventListener('click', () => {
+  if (confirm('Leave the room?')) location.href = '/';
+});
+</script>
+</body>
+</html>

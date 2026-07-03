@@ -1,0 +1,970 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Roomingo — Your Private Cinema</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;0,500;0,600;1,300;1,400&family=DM+Sans:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+*, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+:root {
+  --bg: #05050e;
+  --bg2: #09091a;
+  --surface: #0f0f24;
+  --surface2: #141432;
+  --primary: #7c5cfc;
+  --primary-dim: rgba(124,92,252,0.18);
+  --primary-glow: rgba(124,92,252,0.45);
+  --gold: #c8a97e;
+  --gold-light: #e2c9a0;
+  --text: #ede9ff;
+  --muted: #7878a0;
+  --border: rgba(124,92,252,0.12);
+  --border-gold: rgba(200,169,126,0.2);
+  --font-display: 'Cormorant Garamond', serif;
+  --font-body: 'DM Sans', sans-serif;
+  --font-mono: 'JetBrains Mono', monospace;
+}
+
+html { font-size: 16px; }
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-body);
+  overflow-x: hidden;
+  cursor: none;
+}
+
+/* ─── CUSTOM CURSOR ─── */
+#cursor {
+  position: fixed; width: 12px; height: 12px;
+  background: var(--primary); border-radius: 50%;
+  pointer-events: none; z-index: 9999;
+  transform: translate(-50%,-50%);
+  transition: width .2s, height .2s, background .2s;
+  mix-blend-mode: screen;
+}
+#cursor-ring {
+  position: fixed; width: 36px; height: 36px;
+  border: 1px solid rgba(124,92,252,0.5); border-radius: 50%;
+  pointer-events: none; z-index: 9998;
+  transform: translate(-50%,-50%);
+  transition: transform 0.08s linear, width .3s, height .3s, border-color .3s;
+}
+body:has(a:hover) #cursor, body:has(button:hover) #cursor { width: 20px; height: 20px; }
+body:has(a:hover) #cursor-ring, body:has(button:hover) #cursor-ring { width: 56px; height: 56px; border-color: var(--gold); }
+
+/* ─── LOADING SCREEN ─── */
+#loader {
+  position: fixed; inset: 0; z-index: 10000;
+  background: var(--bg);
+  display: flex; flex-direction: column;
+  align-items: center; justify-content: center;
+  gap: 40px;
+}
+#loader-logo {
+  font-family: var(--font-display);
+  font-size: clamp(40px, 7vw, 80px);
+  font-weight: 300;
+  letter-spacing: 0.12em;
+  color: var(--text);
+  overflow: hidden;
+}
+#loader-logo .char {
+  display: inline-block;
+  opacity: 0;
+  transform: translateY(60px) rotateX(-40deg);
+  transform-origin: bottom;
+}
+#loader-line {
+  width: 0; height: 1px;
+  background: linear-gradient(90deg, transparent, var(--primary), var(--gold), transparent);
+  border-radius: 2px;
+  transition: width 1s cubic-bezier(.25,1,.5,1);
+}
+#loader-line.active { width: clamp(200px, 40vw, 480px); }
+
+/* ─── CANVAS BACKGROUND ─── */
+#bg-canvas { position: fixed; inset: 0; z-index: 0; opacity: 0.7; }
+
+/* ─── NAV ─── */
+nav {
+  position: fixed; top: 0; left: 0; right: 0;
+  z-index: 1000; padding: 24px 6vw;
+  display: flex; align-items: center; justify-content: space-between;
+  transition: all 0.4s ease;
+}
+nav.scrolled {
+  background: rgba(5,5,14,0.85);
+  backdrop-filter: blur(20px);
+  border-bottom: 1px solid var(--border);
+  padding: 16px 6vw;
+}
+.nav-brand {
+  font-family: var(--font-display);
+  font-size: 22px; font-weight: 400;
+  letter-spacing: 0.1em;
+  color: var(--text);
+  text-decoration: none;
+  display: flex; align-items: center; gap: 10px;
+}
+.nav-dot { 
+  width: 8px; height: 8px;
+  background: var(--primary);
+  border-radius: 50%;
+  box-shadow: 0 0 14px var(--primary-glow);
+  animation: pulse-dot 2s ease-in-out infinite;
+}
+@keyframes pulse-dot {
+  0%,100% { transform: scale(1); box-shadow: 0 0 14px var(--primary-glow); }
+  50% { transform: scale(1.4); box-shadow: 0 0 28px var(--primary-glow); }
+}
+.nav-links { display: flex; gap: 36px; list-style: none; }
+.nav-links a {
+  color: var(--muted); text-decoration: none; font-size: 14px;
+  font-weight: 500; letter-spacing: 0.05em;
+  transition: color .25s;
+}
+.nav-links a:hover { color: var(--text); }
+.nav-cta {
+  background: transparent;
+  border: 1px solid var(--border-gold);
+  color: var(--gold);
+  padding: 9px 22px;
+  border-radius: 100px;
+  font-family: var(--font-body); font-size: 14px; font-weight: 500;
+  letter-spacing: 0.06em; cursor: pointer;
+  transition: all .3s;
+}
+.nav-cta:hover {
+  background: rgba(200,169,126,0.1);
+  box-shadow: 0 0 24px rgba(200,169,126,0.2);
+}
+
+/* ─── SECTIONS ─── */
+section { position: relative; z-index: 1; }
+
+/* ─── HERO ─── */
+.hero {
+  min-height: 100vh;
+  padding: 0 6vw;
+  display: flex; flex-direction: column;
+  align-items: flex-start; justify-content: center;
+  padding-top: 120px;
+}
+.hero-eyebrow {
+  font-family: var(--font-mono); font-size: 12px;
+  letter-spacing: 0.2em; text-transform: uppercase;
+  color: var(--primary); margin-bottom: 28px;
+  opacity: 0; transform: translateY(20px);
+}
+.hero-title {
+  font-family: var(--font-display);
+  font-size: clamp(56px, 9vw, 130px);
+  font-weight: 300;
+  line-height: 0.92;
+  letter-spacing: -0.01em;
+  max-width: 900px;
+  margin-bottom: 36px;
+}
+.hero-title .line { overflow: hidden; display: block; }
+.hero-title .word { display: inline-block; opacity: 0; transform: translateY(100%); }
+.hero-title .italic { font-style: italic; color: var(--gold); }
+.hero-sub {
+  font-size: clamp(16px, 1.8vw, 20px);
+  color: var(--muted); font-weight: 300; line-height: 1.65;
+  max-width: 500px; margin-bottom: 52px;
+  opacity: 0; transform: translateY(20px);
+}
+.hero-actions { display: flex; gap: 16px; align-items: center; opacity: 0; transform: translateY(20px); }
+.btn-primary {
+  background: linear-gradient(135deg, var(--primary) 0%, #5a3de8 100%);
+  color: white; border: none; padding: 14px 32px;
+  border-radius: 100px; font-family: var(--font-body);
+  font-size: 15px; font-weight: 500; letter-spacing: 0.04em;
+  cursor: pointer; transition: all .3s;
+  box-shadow: 0 8px 32px rgba(124,92,252,0.35);
+}
+.btn-primary:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 16px 48px rgba(124,92,252,0.5);
+}
+.btn-ghost {
+  background: transparent; color: var(--muted);
+  border: 1px solid var(--border); padding: 14px 32px;
+  border-radius: 100px; font-family: var(--font-body);
+  font-size: 15px; font-weight: 500; letter-spacing: 0.04em;
+  cursor: pointer; transition: all .3s;
+}
+.btn-ghost:hover { color: var(--text); border-color: rgba(124,92,252,0.4); }
+.hero-input-row {
+  display: flex; align-items: center; gap: 10px;
+}
+.hero-code-input {
+  background: rgba(255,255,255,0.04);
+  border: 1px solid var(--border);
+  color: var(--text);
+  padding: 14px 20px; border-radius: 100px;
+  font-family: var(--font-mono); font-size: 13px;
+  letter-spacing: 0.12em; text-transform: uppercase;
+  width: 160px; outline: none;
+  transition: border-color .25s;
+}
+.hero-code-input:focus { border-color: var(--primary); }
+.hero-code-input::placeholder { color: var(--muted); text-transform: none; letter-spacing: 0; }
+
+/* ─── HERO 3D SCREEN ─── */
+.hero-visual {
+  position: absolute; right: 5vw; top: 50%;
+  transform: translateY(-50%);
+  width: min(520px, 42vw);
+  opacity: 0;
+  perspective: 1200px;
+}
+.screen-3d {
+  transform: rotateY(-18deg) rotateX(8deg);
+  transform-style: preserve-3d;
+  transition: transform 0.6s ease;
+  animation: float3d 6s ease-in-out infinite;
+}
+@keyframes float3d {
+  0%,100% { transform: rotateY(-18deg) rotateX(8deg) translateY(0); }
+  50% { transform: rotateY(-12deg) rotateX(4deg) translateY(-18px); }
+}
+.screen-frame {
+  background: linear-gradient(145deg, #1a1a3e, #0d0d20);
+  border-radius: 16px;
+  border: 1px solid rgba(124,92,252,0.35);
+  overflow: hidden;
+  box-shadow:
+    0 0 0 1px rgba(255,255,255,0.04),
+    0 40px 80px rgba(0,0,0,0.6),
+    0 0 120px rgba(124,92,252,0.15),
+    inset 0 1px 0 rgba(255,255,255,0.08);
+}
+.screen-bar {
+  background: rgba(255,255,255,0.04);
+  padding: 12px 16px;
+  display: flex; align-items: center; gap: 8px;
+  border-bottom: 1px solid var(--border);
+}
+.screen-dot { width: 8px; height: 8px; border-radius: 50%; }
+.screen-inner {
+  aspect-ratio: 16/9;
+  background: #02020a;
+  position: relative; overflow: hidden;
+}
+.cinema-gradient {
+  position: absolute; inset: 0;
+  background: radial-gradient(ellipse at 50% 60%, rgba(60,20,120,0.5) 0%, transparent 70%);
+}
+.film-lines {
+  position: absolute; inset: 0;
+  background: repeating-linear-gradient(0deg, rgba(255,255,255,0.012) 0px, rgba(255,255,255,0.012) 1px, transparent 1px, transparent 3px);
+}
+.play-icon {
+  position: absolute; top: 50%; left: 50%;
+  transform: translate(-50%,-50%);
+  width: 52px; height: 52px;
+  background: rgba(124,92,252,0.85);
+  border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+  box-shadow: 0 0 40px rgba(124,92,252,0.6);
+  animation: glow-pulse 2.5s ease-in-out infinite;
+}
+@keyframes glow-pulse {
+  0%,100% { box-shadow: 0 0 40px rgba(124,92,252,0.6); }
+  50% { box-shadow: 0 0 70px rgba(124,92,252,0.9); }
+}
+.play-icon svg { width: 20px; height: 20px; fill: white; margin-left: 3px; }
+.screen-bottom {
+  padding: 14px 16px;
+  display: flex; align-items: center; gap: 12px;
+}
+.screen-progress-wrap { flex: 1; height: 3px; background: rgba(255,255,255,0.08); border-radius: 2px; }
+.screen-progress-bar { height: 100%; width: 40%; background: linear-gradient(90deg, var(--primary), var(--gold)); border-radius: 2px; }
+.screen-timer { font-family: var(--font-mono); font-size: 11px; color: var(--muted); }
+/* Floating badges */
+.badge {
+  position: absolute;
+  background: rgba(9,9,26,0.9);
+  backdrop-filter: blur(12px);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 10px 16px;
+  font-size: 12px; font-weight: 500;
+  white-space: nowrap;
+}
+.badge-sync { top: -18px; right: -20px; color: #4ade80; border-color: rgba(74,222,128,0.25); animation: badge-float 4s ease-in-out infinite; }
+.badge-user { bottom: 30px; left: -30px; color: var(--gold); border-color: var(--border-gold); animation: badge-float 4s ease-in-out infinite .8s; }
+.badge-dot { display: inline-block; width: 6px; height: 6px; border-radius: 50%; margin-right: 6px; vertical-align: middle; }
+.badge-sync .badge-dot { background: #4ade80; box-shadow: 0 0 8px #4ade80; }
+.badge-user .badge-dot { background: var(--gold); box-shadow: 0 0 8px var(--gold); }
+@keyframes badge-float {
+  0%,100% { transform: translateY(0); }
+  50% { transform: translateY(-8px); }
+}
+
+/* ─── STATS ROW ─── */
+.stats-row {
+  display: flex; gap: 0;
+  margin-top: 80px; padding-top: 60px;
+  border-top: 1px solid var(--border);
+  max-width: 900px;
+}
+.stat { flex: 1; opacity: 0; transform: translateY(30px); }
+.stat-num {
+  font-family: var(--font-display);
+  font-size: clamp(36px, 4vw, 56px); font-weight: 300;
+  color: var(--text); line-height: 1;
+  margin-bottom: 6px;
+}
+.stat-num span { color: var(--primary); }
+.stat-label { font-size: 13px; color: var(--muted); letter-spacing: 0.04em; }
+
+/* ─── SECTION HEADERS ─── */
+.section-eyebrow {
+  font-family: var(--font-mono); font-size: 11px;
+  letter-spacing: 0.2em; text-transform: uppercase;
+  color: var(--primary); margin-bottom: 20px;
+  opacity: 0; transform: translateY(20px);
+}
+.section-title {
+  font-family: var(--font-display);
+  font-size: clamp(40px, 5.5vw, 80px); font-weight: 300;
+  line-height: 1.05; margin-bottom: 20px;
+  opacity: 0; transform: translateY(40px);
+}
+.section-title em { font-style: italic; color: var(--gold); }
+.section-sub { font-size: 17px; color: var(--muted); font-weight: 300; line-height: 1.7; max-width: 560px; opacity: 0; transform: translateY(20px); }
+
+/* ─── HOW IT WORKS ─── */
+.how-section { padding: 140px 6vw; }
+.how-grid {
+  display: grid; grid-template-columns: 1fr 1fr;
+  gap: 40px; margin-top: 80px;
+}
+.how-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 24px; padding: 48px;
+  position: relative; overflow: hidden;
+  opacity: 0; transform: translateY(60px);
+  transition: all 0.4s;
+}
+.how-card:hover {
+  border-color: rgba(124,92,252,0.3);
+  box-shadow: 0 24px 80px rgba(124,92,252,0.1);
+  transform: translateY(-4px) !important;
+}
+.how-card::before {
+  content: ''; position: absolute; inset: 0;
+  background: linear-gradient(135deg, rgba(124,92,252,0.04) 0%, transparent 60%);
+  opacity: 0; transition: opacity .4s;
+}
+.how-card:hover::before { opacity: 1; }
+.card-num {
+  font-family: var(--font-mono); font-size: 12px;
+  color: var(--primary); letter-spacing: 0.15em;
+  margin-bottom: 32px; opacity: 0.7;
+}
+.card-icon {
+  width: 56px; height: 56px; border-radius: 16px;
+  background: var(--primary-dim);
+  display: flex; align-items: center; justify-content: center;
+  margin-bottom: 28px; font-size: 26px;
+}
+.card-title {
+  font-family: var(--font-display);
+  font-size: 30px; font-weight: 400;
+  margin-bottom: 14px;
+}
+.card-sub { font-size: 15px; color: var(--muted); line-height: 1.7; }
+.card-steps { margin-top: 28px; display: flex; flex-direction: column; gap: 12px; }
+.card-step {
+  display: flex; align-items: flex-start; gap: 14px;
+  padding: 14px 18px;
+  background: rgba(255,255,255,0.03);
+  border: 1px solid rgba(255,255,255,0.05); border-radius: 12px;
+}
+.step-num {
+  width: 24px; height: 24px; flex-shrink: 0;
+  background: var(--primary-dim); border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+  font-family: var(--font-mono); font-size: 10px; color: var(--primary);
+}
+.step-text { font-size: 14px; color: var(--muted); line-height: 1.5; }
+.step-text strong { color: var(--text); font-weight: 500; }
+
+/* ─── FEATURES ─── */
+.features-section { padding: 140px 6vw; }
+.features-grid {
+  display: grid; grid-template-columns: repeat(3, 1fr);
+  gap: 24px; margin-top: 80px;
+}
+.feat-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 20px; padding: 40px 32px;
+  opacity: 0; transform: translateY(50px) scale(0.96);
+  transition: all 0.4s cubic-bezier(.25,1,.5,1);
+  position: relative; overflow: hidden;
+}
+.feat-card::after {
+  content: ''; position: absolute;
+  width: 120px; height: 120px; border-radius: 50%;
+  background: var(--primary-glow); filter: blur(50px);
+  bottom: -40px; right: -40px; opacity: 0; transition: opacity .4s;
+}
+.feat-card:hover::after { opacity: 0.35; }
+.feat-card:hover { border-color: rgba(124,92,252,0.25); transform: translateY(-6px) !important; }
+.feat-icon { font-size: 28px; margin-bottom: 24px; }
+.feat-title { font-family: var(--font-display); font-size: 24px; font-weight: 400; margin-bottom: 12px; }
+.feat-sub { font-size: 14px; color: var(--muted); line-height: 1.7; }
+
+/* ─── CTA ─── */
+.cta-section {
+  padding: 160px 6vw;
+  text-align: center; display: flex;
+  flex-direction: column; align-items: center;
+  position: relative;
+}
+.cta-glow {
+  position: absolute; width: 600px; height: 300px;
+  background: radial-gradient(ellipse, rgba(124,92,252,0.2), transparent);
+  top: 50%; left: 50%; transform: translate(-50%,-50%);
+  pointer-events: none;
+}
+.cta-section .section-title { text-align: center; max-width: 700px; }
+.cta-section .section-sub { text-align: center; margin-bottom: 52px; }
+.cta-actions { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; justify-content: center; }
+.cta-name {
+  background: rgba(255,255,255,0.04);
+  border: 1px solid var(--border); color: var(--text);
+  padding: 14px 22px; border-radius: 100px;
+  font-family: var(--font-body); font-size: 15px; outline: none;
+  transition: border-color .25s; min-width: 200px;
+}
+.cta-name:focus { border-color: var(--primary); }
+.cta-name::placeholder { color: var(--muted); }
+
+/* ─── FOOTER ─── */
+footer {
+  padding: 60px 6vw 40px;
+  border-top: 1px solid var(--border);
+  display: flex; align-items: center; justify-content: space-between;
+  position: relative; z-index: 1;
+}
+.footer-brand { font-family: var(--font-display); font-size: 18px; color: var(--muted); letter-spacing: 0.08em; }
+.footer-note { font-size: 13px; color: var(--muted); opacity: 0.5; }
+
+/* ─── SCROLL PROGRESS ─── */
+#scroll-progress {
+  position: fixed; top: 0; left: 0; z-index: 2000;
+  height: 2px; background: linear-gradient(90deg, var(--primary), var(--gold));
+  width: 0; transition: width .1s;
+}
+
+/* ─── MODAL ─── */
+.modal-overlay {
+  position: fixed; inset: 0; z-index: 5000;
+  background: rgba(5,5,14,0.85);
+  backdrop-filter: blur(20px);
+  display: flex; align-items: center; justify-content: center;
+  opacity: 0; pointer-events: none; transition: opacity .35s;
+}
+.modal-overlay.open { opacity: 1; pointer-events: all; }
+.modal-box {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 28px; padding: 52px 48px;
+  width: min(480px, 90vw);
+  transform: scale(0.9) translateY(30px); transition: transform .4s cubic-bezier(.25,1,.5,1);
+}
+.modal-overlay.open .modal-box { transform: scale(1) translateY(0); }
+.modal-title { font-family: var(--font-display); font-size: 36px; font-weight: 300; margin-bottom: 8px; }
+.modal-sub { font-size: 14px; color: var(--muted); margin-bottom: 36px; line-height: 1.6; }
+.modal-input {
+  width: 100%; background: rgba(255,255,255,0.04);
+  border: 1px solid var(--border); color: var(--text);
+  padding: 14px 18px; border-radius: 14px;
+  font-family: var(--font-body); font-size: 15px; outline: none;
+  margin-bottom: 14px; transition: border-color .25s;
+}
+.modal-input:focus { border-color: var(--primary); }
+.modal-input::placeholder { color: var(--muted); }
+.modal-input.code-input { font-family: var(--font-mono); letter-spacing: 0.2em; text-transform: uppercase; font-size: 18px; text-align: center; }
+.modal-btn { width: 100%; margin-top: 8px; padding: 16px; font-size: 16px; border-radius: 14px; cursor: pointer; border: none; font-family: var(--font-body); font-weight: 500; transition: all .3s; }
+.modal-btn.primary { background: linear-gradient(135deg, var(--primary), #5a3de8); color: white; box-shadow: 0 8px 32px rgba(124,92,252,0.35); }
+.modal-btn.primary:hover { box-shadow: 0 14px 48px rgba(124,92,252,0.5); transform: translateY(-1px); }
+.modal-close { position: absolute; top: 20px; right: 24px; background: none; border: none; color: var(--muted); font-size: 24px; cursor: pointer; transition: color .2s; }
+.modal-close:hover { color: var(--text); }
+.modal-box { position: relative; }
+.modal-error { color: #f87171; font-size: 13px; margin-top: 10px; min-height: 20px; }
+.modal-tabs { display: flex; gap: 0; margin-bottom: 36px; background: rgba(255,255,255,0.04); border-radius: 12px; padding: 4px; }
+.modal-tab { flex: 1; padding: 10px; border: none; background: none; color: var(--muted); font-family: var(--font-body); font-size: 14px; font-weight: 500; cursor: pointer; border-radius: 10px; transition: all .25s; }
+.modal-tab.active { background: var(--primary); color: white; }
+.tab-pane { display: none; }
+.tab-pane.active { display: block; }
+
+/* ─── RESPONSIVE ─── */
+@media (max-width: 900px) {
+  .hero-visual { display: none; }
+  .how-grid, .features-grid { grid-template-columns: 1fr; }
+  .features-grid { grid-template-columns: 1fr 1fr; }
+  .stats-row { gap: 30px; }
+  .nav-links { display: none; }
+}
+@media (max-width: 600px) {
+  .features-grid { grid-template-columns: 1fr; }
+  .hero-actions { flex-direction: column; align-items: flex-start; }
+  footer { flex-direction: column; gap: 20px; }
+}
+</style>
+</head>
+<body>
+
+<div id="cursor"></div>
+<div id="cursor-ring"></div>
+<div id="scroll-progress"></div>
+<canvas id="bg-canvas"></canvas>
+
+<!-- LOADER -->
+<div id="loader">
+  <div id="loader-logo">
+    <span class="char">r</span><span class="char">o</span><span class="char">o</span><span class="char">m</span><span class="char">i</span><span class="char">n</span><span class="char">g</span><span class="char">o</span>
+  </div>
+  <div id="loader-line"></div>
+</div>
+
+<!-- MODAL -->
+<div class="modal-overlay" id="modal">
+  <div class="modal-box">
+    <button class="modal-close" id="modal-close">×</button>
+    <div class="modal-tabs">
+      <button class="modal-tab active" data-tab="create">Create Room</button>
+      <button class="modal-tab" data-tab="join">Join Room</button>
+    </div>
+    <div class="tab-pane active" id="tab-create">
+      <div class="modal-title">Open the doors.</div>
+      <div class="modal-sub">Create a private room, upload your film, and share the code with your guest.</div>
+      <input class="modal-input" id="create-name" type="text" placeholder="Your name" maxlength="20">
+      <button class="modal-btn primary" id="btn-create">Create Room →</button>
+    </div>
+    <div class="tab-pane" id="tab-join">
+      <div class="modal-title">Take your seat.</div>
+      <div class="modal-sub">Enter the 6-character room code from the person who invited you.</div>
+      <input class="modal-input code-input" id="join-code" type="text" placeholder="XXXXXX" maxlength="6">
+      <input class="modal-input" id="join-name" type="text" placeholder="Your name" maxlength="20">
+      <button class="modal-btn primary" id="btn-join">Enter Room →</button>
+    </div>
+    <div class="modal-error" id="modal-error"></div>
+  </div>
+</div>
+
+<!-- NAV -->
+<nav id="nav">
+  <a class="nav-brand" href="/">
+    <span class="nav-dot"></span>
+    roomingo
+  </a>
+  <ul class="nav-links">
+    <li><a href="#how">How it works</a></li>
+    <li><a href="#features">Features</a></li>
+  </ul>
+  <button class="nav-cta" id="nav-open-modal">Start Watching</button>
+</nav>
+
+<!-- HERO -->
+<section class="hero">
+  <p class="hero-eyebrow">Private Cinema · Real-time Sync</p>
+  <h1 class="hero-title">
+    <span class="line"><span class="word">Your</span> <span class="word">private</span></span>
+    <span class="line"><span class="word italic">cinema,</span></span>
+    <span class="line"><span class="word">shared.</span></span>
+  </h1>
+  <p class="hero-sub">Two seats. One screen. Upload a film, share a code, and watch in perfect sync — with live chat, no buffering gaps.</p>
+  <div class="hero-actions">
+    <button class="btn-primary" id="hero-create">Create a Room</button>
+    <div class="hero-input-row">
+      <input class="hero-code-input" id="hero-code-input" type="text" placeholder="Enter code…" maxlength="6">
+      <button class="btn-ghost" id="hero-join">Join →</button>
+    </div>
+  </div>
+
+  <!-- 3D Screen Visual -->
+  <div class="hero-visual" id="hero-visual">
+    <div class="screen-3d" id="screen3d">
+      <div style="position:relative">
+        <span class="badge badge-sync"><span class="badge-dot"></span>Synced · 0ms</span>
+        <span class="badge badge-user"><span class="badge-dot"></span>2 in room</span>
+        <div class="screen-frame">
+          <div class="screen-bar">
+            <div class="screen-dot" style="background:#ff5f57"></div>
+            <div class="screen-dot" style="background:#febc2e"></div>
+            <div class="screen-dot" style="background:#28c840"></div>
+            <span style="margin-left:auto; font-family:var(--font-mono); font-size:10px; color:var(--muted)">roomingo</span>
+          </div>
+          <div class="screen-inner">
+            <div class="cinema-gradient"></div>
+            <div class="film-lines"></div>
+            <div class="play-icon"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg></div>
+          </div>
+          <div class="screen-bottom">
+            <div class="screen-progress-wrap"><div class="screen-progress-bar"></div></div>
+            <span class="screen-timer">01:12:44</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="stats-row" id="stats-row">
+    <div class="stat"><div class="stat-num">2<span>/2</span></div><div class="stat-label">Max per room</div></div>
+    <div class="stat"><div class="stat-num">1<span>GB</span></div><div class="stat-label">Upload limit</div></div>
+    <div class="stat"><div class="stat-num">&lt;0<span>ms</span></div><div class="stat-label">Sync latency</div></div>
+    <div class="stat"><div class="stat-num">0<span> accounts</span></div><div class="stat-label">Required</div></div>
+  </div>
+</section>
+
+<!-- HOW IT WORKS -->
+<section class="how-section" id="how">
+  <p class="section-eyebrow reveal">How it works</p>
+  <h2 class="section-title reveal">Two paths.<br><em>One screening.</em></h2>
+  <p class="section-sub reveal">Whether you're setting the stage or taking a seat, it takes under a minute.</p>
+
+  <div class="how-grid">
+    <div class="how-card reveal">
+      <div class="card-num">01 / HOST</div>
+      <div class="card-icon">🎬</div>
+      <h3 class="card-title">Host the screening</h3>
+      <p class="card-sub">You're the projectionist. You choose the film, control the room.</p>
+      <div class="card-steps">
+        <div class="card-step"><div class="step-num">1</div><div class="step-text"><strong>Create a room</strong> — get your private 6-character code instantly.</div></div>
+        <div class="card-step"><div class="step-num">2</div><div class="step-text"><strong>Upload the film</strong> — up to 1GB, served directly from the room.</div></div>
+        <div class="card-step"><div class="step-num">3</div><div class="step-text"><strong>Share the code</strong> — one link or a 6-char code. Wait for your guest.</div></div>
+        <div class="card-step"><div class="step-num">4</div><div class="step-text"><strong>Press play</strong> — both screens sync automatically.</div></div>
+      </div>
+    </div>
+    <div class="how-card reveal" style="transition-delay:.12s">
+      <div class="card-num">02 / GUEST</div>
+      <div class="card-icon">🍿</div>
+      <h3 class="card-title">Join the screening</h3>
+      <p class="card-sub">Got the code? You're seconds away from the same frame.</p>
+      <div class="card-steps">
+        <div class="card-step"><div class="step-num">1</div><div class="step-text"><strong>Enter the code</strong> — 6 characters, no login, no download.</div></div>
+        <div class="card-step"><div class="step-num">2</div><div class="step-text"><strong>Pick a name</strong> — so your host knows you've arrived.</div></div>
+        <div class="card-step"><div class="step-num">3</div><div class="step-text"><strong>Take your seat</strong> — the film loads, the chat opens.</div></div>
+        <div class="card-step"><div class="step-num">4</div><div class="step-text"><strong>Watch in sync</strong> — every play, pause, and seek is mirrored.</div></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- FEATURES -->
+<section class="features-section" id="features">
+  <p class="section-eyebrow reveal">What's inside</p>
+  <h2 class="section-title reveal">Built for<br><em>the moment.</em></h2>
+  <p class="section-sub reveal">Everything that matters, nothing that doesn't.</p>
+
+  <div class="features-grid">
+    <div class="feat-card reveal"><div class="feat-icon">🔒</div><h3 class="feat-title">Private rooms</h3><p class="feat-sub">Max 2 people per room, ever. No lurkers, no unexpected guests. Your code, your cinema.</p></div>
+    <div class="feat-card reveal" style="transition-delay:.08s"><div class="feat-icon">⚡</div><h3 class="feat-title">Real-time sync</h3><p class="feat-sub">Play, pause, and seek events mirror instantly over WebSocket. Sub-100ms latency on any connection.</p></div>
+    <div class="feat-card reveal" style="transition-delay:.16s"><div class="feat-icon">💬</div><h3 class="feat-title">Live chat</h3><p class="feat-sub">A persistent chat panel runs alongside your film. React in real time without breaking immersion.</p></div>
+    <div class="feat-card reveal" style="transition-delay:.24s"><div class="feat-icon">🎞️</div><h3 class="feat-title">1GB uploads</h3><p class="feat-sub">MP4, WebM, MOV, MKV — most movie formats work. Files stream straight from the server.</p></div>
+    <div class="feat-card reveal" style="transition-delay:.32s"><div class="feat-icon">🚫</div><h3 class="feat-title">Zero accounts</h3><p class="feat-sub">No sign-up, no tracking, no friction. A name and a code is all it takes.</p></div>
+    <div class="feat-card reveal" style="transition-delay:.40s"><div class="feat-icon">🗑️</div><h3 class="feat-title">Auto cleanup</h3><p class="feat-sub">Rooms and files vanish 30 minutes after both guests leave. Nothing lingers.</p></div>
+  </div>
+</section>
+
+<!-- CTA -->
+<section class="cta-section">
+  <div class="cta-glow"></div>
+  <p class="section-eyebrow reveal">Ready?</p>
+  <h2 class="section-title reveal">The screen is<br><em>waiting.</em></h2>
+  <p class="section-sub reveal">It takes 30 seconds. No signup, no setup.</p>
+  <div class="cta-actions reveal">
+    <button class="btn-primary" id="cta-create">Create a Room</button>
+    <button class="btn-ghost" id="cta-join">I have a code →</button>
+  </div>
+</section>
+
+<footer>
+  <span class="footer-brand">roomingo</span>
+  <span class="footer-note">Private screenings, perfectly in sync.</span>
+</footer>
+
+<script>
+// ─── CURSOR ───
+const cursor = document.getElementById('cursor');
+const ring = document.getElementById('cursor-ring');
+let mx = -100, my = -100, rx = -100, ry = -100;
+document.addEventListener('mousemove', e => { mx = e.clientX; my = e.clientY; });
+function animCursor() {
+  cursor.style.left = mx + 'px'; cursor.style.top = my + 'px';
+  rx += (mx - rx) * 0.12; ry += (my - ry) * 0.12;
+  ring.style.left = rx + 'px'; ring.style.top = ry + 'px';
+  requestAnimationFrame(animCursor);
+}
+animCursor();
+
+// ─── PARTICLE CANVAS ───
+const canvas = document.getElementById('bg-canvas');
+const ctx = canvas.getContext('2d');
+let W, H, particles = [];
+function resize() { W = canvas.width = innerWidth; H = canvas.height = innerHeight; }
+resize(); window.addEventListener('resize', resize);
+
+class Particle {
+  constructor() { this.reset(); }
+  reset() {
+    this.x = Math.random() * W; this.y = Math.random() * H;
+    this.r = Math.random() * 1.4 + 0.3;
+    this.vx = (Math.random() - 0.5) * 0.18;
+    this.vy = (Math.random() - 0.5) * 0.18;
+    this.alpha = Math.random() * 0.5 + 0.1;
+    this.color = Math.random() > 0.6 ? '200,169,126' : '124,92,252';
+  }
+  update() {
+    this.x += this.vx; this.y += this.vy;
+    if (this.x < 0 || this.x > W || this.y < 0 || this.y > H) this.reset();
+  }
+  draw() {
+    ctx.beginPath();
+    ctx.arc(this.x, this.y, this.r, 0, Math.PI * 2);
+    ctx.fillStyle = `rgba(${this.color},${this.alpha})`;
+    ctx.fill();
+  }
+}
+
+for (let i = 0; i < 130; i++) particles.push(new Particle());
+
+// Connection lines
+function drawLines() {
+  for (let i = 0; i < particles.length; i++) {
+    for (let j = i + 1; j < particles.length; j++) {
+      const dx = particles[i].x - particles[j].x;
+      const dy = particles[i].y - particles[j].y;
+      const dist = Math.sqrt(dx*dx + dy*dy);
+      if (dist < 90) {
+        ctx.beginPath();
+        ctx.moveTo(particles[i].x, particles[i].y);
+        ctx.lineTo(particles[j].x, particles[j].y);
+        ctx.strokeStyle = `rgba(124,92,252,${0.04 * (1 - dist/90)})`;
+        ctx.lineWidth = 0.5;
+        ctx.stroke();
+      }
+    }
+  }
+}
+
+function animCanvas() {
+  ctx.clearRect(0, 0, W, H);
+  // ambient glow blobs
+  const g1 = ctx.createRadialGradient(W*0.2, H*0.3, 0, W*0.2, H*0.3, W*0.35);
+  g1.addColorStop(0, 'rgba(124,92,252,0.06)'); g1.addColorStop(1, 'transparent');
+  ctx.fillStyle = g1; ctx.fillRect(0,0,W,H);
+  const g2 = ctx.createRadialGradient(W*0.8, H*0.7, 0, W*0.8, H*0.7, W*0.3);
+  g2.addColorStop(0, 'rgba(200,169,126,0.04)'); g2.addColorStop(1, 'transparent');
+  ctx.fillStyle = g2; ctx.fillRect(0,0,W,H);
+  drawLines();
+  particles.forEach(p => { p.update(); p.draw(); });
+  requestAnimationFrame(animCanvas);
+}
+animCanvas();
+
+// ─── LOADER ───
+const loader = document.getElementById('loader');
+const chars = document.querySelectorAll('.char');
+const loaderLine = document.getElementById('loader-line');
+
+setTimeout(() => loaderLine.classList.add('active'), 200);
+chars.forEach((c, i) => {
+  setTimeout(() => {
+    c.style.transition = `opacity 0.5s, transform 0.5s cubic-bezier(.25,1,.5,1)`;
+    c.style.opacity = '1';
+    c.style.transform = 'translateY(0) rotateX(0)';
+  }, 200 + i * 80);
+});
+setTimeout(() => {
+  loader.style.transition = 'opacity 0.8s ease';
+  loader.style.opacity = '0';
+  setTimeout(() => { loader.style.display = 'none'; }, 800);
+  revealHero();
+}, 2200);
+
+// ─── HERO REVEAL ───
+function revealHero() {
+  const eyebrow = document.querySelector('.hero-eyebrow');
+  const words = document.querySelectorAll('.hero-title .word');
+  const sub = document.querySelector('.hero-sub');
+  const actions = document.querySelector('.hero-actions');
+  const visual = document.getElementById('hero-visual');
+
+  setTimeout(() => { eyebrow.style.transition = 'all 0.7s ease'; eyebrow.style.opacity='1'; eyebrow.style.transform='translateY(0)'; }, 100);
+  words.forEach((w, i) => {
+    setTimeout(() => {
+      w.style.transition = 'all 0.8s cubic-bezier(.25,1,.5,1)';
+      w.style.opacity = '1'; w.style.transform = 'translateY(0)';
+    }, 200 + i * 100);
+  });
+  setTimeout(() => { sub.style.transition = 'all 0.7s ease'; sub.style.opacity='1'; sub.style.transform='translateY(0)'; }, 700);
+  setTimeout(() => { actions.style.transition = 'all 0.7s ease'; actions.style.opacity='1'; actions.style.transform='translateY(0)'; }, 900);
+  setTimeout(() => { visual.style.transition = 'all 1.2s cubic-bezier(.25,1,.5,1)'; visual.style.opacity='1'; }, 1000);
+
+  const stats = document.querySelectorAll('.stat');
+  stats.forEach((s, i) => {
+    setTimeout(() => {
+      s.style.transition = 'all 0.7s cubic-bezier(.25,1,.5,1)';
+      s.style.opacity = '1'; s.style.transform = 'translateY(0)';
+    }, 1100 + i * 100);
+  });
+}
+
+// ─── SCROLL PROGRESS ───
+const scrollBar = document.getElementById('scroll-progress');
+window.addEventListener('scroll', () => {
+  const pct = window.scrollY / (document.body.scrollHeight - innerHeight) * 100;
+  scrollBar.style.width = pct + '%';
+});
+
+// ─── NAV SCROLL ───
+const nav = document.getElementById('nav');
+window.addEventListener('scroll', () => {
+  nav.classList.toggle('scrolled', window.scrollY > 60);
+});
+
+// ─── SMOOTH SCROLL ───
+let scrollY = window.scrollY, targetScrollY = window.scrollY;
+const lerpFactor = 0.09;
+const scrollContent = document.body;
+function smoothScroll() {
+  targetScrollY = window.scrollY;
+  requestAnimationFrame(smoothScroll);
+}
+smoothScroll();
+
+// ─── SCROLL REVEAL ───
+const reveals = document.querySelectorAll('.reveal');
+const observer = new IntersectionObserver((entries) => {
+  entries.forEach(entry => {
+    if (entry.isIntersecting) {
+      const el = entry.target;
+      el.style.transition = `opacity 0.8s cubic-bezier(.25,1,.5,1) ${el.style.transitionDelay || ''}, transform 0.8s cubic-bezier(.25,1,.5,1) ${el.style.transitionDelay || ''}`;
+      el.style.opacity = '1';
+      el.style.transform = 'translateY(0) scale(1)';
+      observer.unobserve(el);
+    }
+  });
+}, { threshold: 0.1 });
+reveals.forEach(el => observer.observe(el));
+
+// ─── 3D MOUSE PARALLAX ───
+const screen3d = document.getElementById('screen3d');
+const heroSection = document.querySelector('.hero');
+if (screen3d) {
+  heroSection.addEventListener('mousemove', e => {
+    const rect = heroSection.getBoundingClientRect();
+    const nx = (e.clientX / rect.width - 0.5) * 2;
+    const ny = (e.clientY / rect.height - 0.5) * 2;
+    screen3d.style.transform = `rotateY(${-18 + nx * 8}deg) rotateX(${8 - ny * 5}deg)`;
+    screen3d.style.transition = 'transform 0.15s ease';
+  });
+  heroSection.addEventListener('mouseleave', () => {
+    screen3d.style.transform = '';
+    screen3d.style.transition = 'transform 0.8s ease';
+  });
+}
+
+// ─── MODAL ───
+const modal = document.getElementById('modal');
+const modalClose = document.getElementById('modal-close');
+const modalError = document.getElementById('modal-error');
+const tabs = document.querySelectorAll('.modal-tab');
+const panes = document.querySelectorAll('.tab-pane');
+
+function openModal(tab) {
+  modal.classList.add('open');
+  document.body.style.overflow = 'hidden';
+  if (tab) {
+    tabs.forEach(t => t.classList.toggle('active', t.dataset.tab === tab));
+    panes.forEach(p => p.classList.toggle('active', p.id === 'tab-' + tab));
+  }
+  modalError.textContent = '';
+}
+function closeModal() {
+  modal.classList.remove('open');
+  document.body.style.overflow = '';
+}
+
+tabs.forEach(t => t.addEventListener('click', () => {
+  tabs.forEach(x => x.classList.remove('active'));
+  panes.forEach(x => x.classList.remove('active'));
+  t.classList.add('active');
+  document.getElementById('tab-' + t.dataset.tab).classList.add('active');
+  modalError.textContent = '';
+}));
+
+modalClose.addEventListener('click', closeModal);
+modal.addEventListener('click', e => { if (e.target === modal) closeModal(); });
+
+document.querySelectorAll('#nav-open-modal, #hero-create, #cta-create').forEach(b => b.addEventListener('click', () => openModal('create')));
+document.querySelectorAll('#cta-join').forEach(b => b.addEventListener('click', () => openModal('join')));
+
+// Hero join button
+document.getElementById('hero-join').addEventListener('click', () => {
+  const code = document.getElementById('hero-code-input').value.trim().toUpperCase();
+  if (code.length === 6) {
+    document.getElementById('join-code').value = code;
+    openModal('join');
+  } else {
+    openModal('join');
+  }
+});
+
+// ─── CREATE ROOM ───
+document.getElementById('btn-create').addEventListener('click', async () => {
+  const name = document.getElementById('create-name').value.trim() || 'Host';
+  modalError.textContent = '';
+  try {
+    const btn = document.getElementById('btn-create');
+    btn.textContent = 'Creating…'; btn.disabled = true;
+    const res = await fetch('/api/room', { method: 'POST' });
+    const { code } = await res.json();
+    window.location.href = `/room.html?code=${code}&host=true&name=${encodeURIComponent(name)}`;
+  } catch {
+    modalError.textContent = 'Could not create room. Please try again.';
+    document.getElementById('btn-create').textContent = 'Create Room →';
+    document.getElementById('btn-create').disabled = false;
+  }
+});
+
+// ─── JOIN ROOM ───
+document.getElementById('btn-join').addEventListener('click', async () => {
+  const code = document.getElementById('join-code').value.trim().toUpperCase();
+  const name = document.getElementById('join-name').value.trim() || 'Guest';
+  if (code.length !== 6) { modalError.textContent = 'Enter a 6-character code.'; return; }
+  modalError.textContent = '';
+  try {
+    const btn = document.getElementById('btn-join');
+    btn.textContent = 'Checking…'; btn.disabled = true;
+    const res = await fetch(`/api/room/${code}`);
+    const data = await res.json();
+    if (!data.exists) { modalError.textContent = 'Room not found.'; btn.textContent = 'Enter Room →'; btn.disabled = false; return; }
+    if (data.full) { modalError.textContent = 'Room is full (2/2).'; btn.textContent = 'Enter Room →'; btn.disabled = false; return; }
+    window.location.href = `/room.html?code=${code}&name=${encodeURIComponent(name)}`;
+  } catch {
+    modalError.textContent = 'Could not connect. Please try again.';
+    document.getElementById('btn-join').textContent = 'Enter Room →';
+    document.getElementById('btn-join').disabled = false;
+  }
+});
+
+// Uppercase code input
+document.getElementById('join-code').addEventListener('input', function() { this.value = this.value.toUpperCase(); });
+document.getElementById('hero-code-input').addEventListener('input', function() { this.value = this.value.toUpperCase(); });
+</script>
+</body>
+</html>
